@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Ficha de dominó -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M38,26h32a6,6 0,0 1,6 6v44a6,6 0,0 1,-6 6h-32a6,6 0,0 1,-6 -6v-44a6,6 0,0 1,6 -6z" />
+    <path android:strokeColor="#153F31" android:strokeWidth="2.5" android:strokeLineCap="round"
+        android:pathData="M37,54h34" />
+    <path android:fillColor="#153F31"
+        android:pathData="M42,35m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#153F31"
+        android:pathData="M66,35m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#153F31"
+        android:pathData="M54,42m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#153F31"
+        android:pathData="M42,66m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#153F31"
+        android:pathData="M66,66m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#153F31"
+        android:pathData="M54,66m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0" />
+</vector>
