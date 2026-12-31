@@ -12,7 +12,7 @@ assert.deepEqual(DL.running([{t:1,p:8},{t:0,p:5,other:7}]),[[0,8],[5,15]]);
  p.on('pageerror',e=>{errors.push(e.message);console.log(e.message)});
  await p.goto(pathToFileURL(require('path').resolve('app/src/main/assets/index.html')).href);
  assert.equal(await p.evaluate(()=>DL.localDay(Date.parse('2026-10-02T02:00:00Z'))),'2026-10-01');
- assert(await p.evaluate(()=>new Promise(resolve=>{const a=new Audio('chivo.wav');a.oncanplay=()=>resolve(a.duration>1);a.onerror=()=>resolve(false)})));
+ assert(await p.evaluate(()=>new Promise(resolve=>{const a=new Audio('chivo.wav');a.oncanplay=()=>resolve(a.duration>.8 && a.duration<1);a.onerror=()=>resolve(false)})));
  const act=(a,x='')=>p.locator('[data-act="'+a+'"]'+x).first().click();
  const type=async v=>{for(const n of v)await act('key','[data-v="'+n+'"]')};
  const state=()=>p.evaluate(()=>window.__dominoState());
@@ -51,10 +51,15 @@ assert.deepEqual(DL.running([{t:1,p:8},{t:0,p:5,other:7}]),[[0,8],[5,15]]);
   assert.equal(await p.locator('.empty').count(),1);
   await act('period','[data-v=all]');assert.equal(await p.locator('.empty').count(),0);
  }
- await act('settings');await act('color');await p.fill('#hex','#xyz');
- assert(await p.locator('[data-act=apply]').isDisabled());
- await p.fill('#hex','#abc123');await act('apply');await p.reload();
- assert.equal((await state()).players[0].color,'#ABC123');
+ await act('settings');await act('color');assert.equal(await p.locator('.palette button').count(),6);
+ assert.equal(await p.locator('#hex').count(),0);
+ await act('sample');await p.locator('#hue').press('End');
+ await p.locator('#plane').click({position:{x:110,y:60}});
+ const preview=await p.locator('#preview').evaluate(e=>e.style.backgroundColor);
+ await act('apply');await p.reload();
+ await act('settings');await act('color');
+ assert.equal(await p.locator('#preview').evaluate(e=>e.style.backgroundColor),preview);
+ await act('closesheet');await act('back');
  await p.evaluate(()=>{window.calls=0;window.Audio=class{play(){window.calls++;return Promise.reject(Error('missing'))}}});
  for(const n of [1,1]){
   await act('rematch');await act('add');await type('200');await act('commit');
