@@ -103,8 +103,9 @@
     var v = ui.view;
     var colors=state.settings.teamColors||[];
     ['--a','--b'].forEach(function(key,i){
-      var hex=colors[i] || (i?'#954329':'#146047');
+      var hex=colors[i] || (i?'#B64127':'#1756AE');
       // Oscurecer solo la tinta hasta alcanzar contraste sobre blanco.
+      document.documentElement.style.setProperty(key+'-raw',hex);
       var rgb=hex.slice(1).match(/../g).map(function(x){return parseInt(x,16);});
       while(rgb.reduce(function(sum,x,j){var v=x/255;return sum+[.2126,.7152,.0722][j]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));},0)>.15)
         rgb=rgb.map(function(x){return Math.floor(x*.92);});
@@ -137,16 +138,13 @@
     var left = Math.max(0, g.target - t[i]);
     var pct = Math.min(100, Math.round(t[i] / g.target * 100));
     var lead = t[i] > t[1 - i];
-    var chip = g.status === 'done' ? (g.winner === i ? '<span class="chip-lead">' + I.crown + 'Ganador</span>' : '')
-      : (lead ? '<span class="chip-lead">' + I.crown + 'Va ganando</span>' : '');
-    return '<div class="half t' + i + '">' +
-      '<div class="name">' + esc(tname(i)).replace(/ &amp; /g,'<br>') + '</div>' +
-      '<div class="badge">' + chip + '</div>' +
-      '<div class="score' + (t[i]>=1000?' wide':'') + '">' + t[i] + '</div>' +
-      '<div class="left">' + (g.status === 'done' && g.winner === i ? '¡Meta alcanzada!' : 'Faltan ' + left) + '</div>' +
-      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-      '<button class="add-btn" data-act="add" data-t="' + i + '"' + (over ? ' disabled' : '') + '>' + I.plus + 'Anotar</button>' +
-      '</div>';
+    var label=over && g.winner===i?'Ganador':lead?'Líder · +'+(t[i]-t[1-i]):'Equipo '+(i+1);
+    return '<div class="side side'+i+'">'+
+      '<div class="identity"><small>'+label+'</small><strong>'+esc(tname(i)).replace(/ &amp; /g,'<br>')+'</strong>'+
+      '<span>'+(left?'Faltan '+left:'Meta alcanzada')+'</span></div>'+
+      '<b class="digits '+(t[i]>=1000?'long':'')+'">'+t[i]+'</b>'+
+      '<button class="add-btn" data-act="add" aria-label="Anotar para '+esc(tname(i))+'" data-t="'+i+'"'+(over?' disabled':'')+'>'+I.plus+'</button>'+
+      '<div class="track"><i style="width:'+pct+'%"></i></div></div>';
   }
 
   function gameView() {
@@ -161,8 +159,8 @@
       }
       rows += '<button class="round" data-act="edit" data-i="' + k + '"><span class="n">' + (k + 1) + '</span>' + cell(0) + cell(1) + '</button>';
     }
-    if (!rows) rows = '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Aún no hay rondas.<br>Toca <b>Anotar</b> para sumar puntos a uno o ambos equipos.</div>';
-    return '<div class="tile">' + half(0, g, t, done) + half(1, g, t, done) + '</div>' +
+    if (!rows) rows = '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Primera mano<br>Toca <b>+</b> junto al equipo para anotar.</div>';
+    return '<div class="scores">' + half(0, g, t, done) + half(1, g, t, done) + '</div>' +
       '<div class="rwrap">' +
       '<div class="rounds-head"><h2>Rondas · ' + g.rounds.length + '</h2><button class="undo" data-act="undo"' + (g.rounds.length ? '' : ' disabled') + '>' + I.undo + 'Deshacer</button></div>' +
       '<div class="rounds">' + rows + '</div>' +
@@ -238,7 +236,7 @@
 
   function aboutView() {
     return '<div class="about"><div class="logo" style="background:var(--felt);border-radius:24px;padding:16px;display:grid;place-items:center">' + LOGO.replace('width="34" height="34"', 'width="52" height="52"') + '</div>' +
-      '<h2>Marcador de Dominó</h2>Anota rondas, lleva el historial y las posiciones de tus partidas. Funciona sin Internet y guarda todo en este dispositivo.<br><br>Creada por <strong>Franiel Bathel</strong><br>Versión 1.1</div>';
+      '<h2>Marcador de Dominó</h2>Anota rondas, lleva el historial y las posiciones de tus partidas. Funciona sin Internet y guarda todo en este dispositivo.<br><br>Creada por <strong>Franiel Bathel</strong><br>Versión 1.2</div>';
   }
 
   /* ---------- Hojas y diálogos ---------- */
@@ -254,24 +252,59 @@
   }
 
   function teamColor(i){
-    return (state.settings.teamColors||[])[i] || (i?'#954329':'#146047');
+    return (state.settings.teamColors||[])[i] || (i?'#B64127':'#1756AE');
   }
+  var swatches=['#1756AE','#008466','#E3A12C','#DE5529','#C42D56','#5842A2'];
   function palette(){
-    return '<div class="scrim" data-act="scrim"><div class="sheet"><div class="head"><h3>Color · '+esc(ui.paint.name)+'</h3><button class="icon-btn" style="color:var(--ink)" data-act="closesheet" aria-label="Cerrar">'+I.close+'</button></div>'+
-      '<div class="palette">'+DL.COLORS.map(function(c){
-        return '<button style="background:'+c+'" data-act="sample" data-v="'+c+'" aria-label="'+c+'"></button>';
-      }).join('')+'</div><label class="field">Color HEX (#RRGGBB)<input id="hex" spellcheck="false" autocomplete="off" value="'+ui.paint.color+'"></label>'+
-      '<p id="check" role="status">El marcador ajusta el contraste del texto.</p><button class="btn primary full" data-act="apply">Aplicar</button></div></div>';
+    return '<div class="scrim" data-act="scrim"><div class="sheet pick"><div class="head"><h3>Color de '+esc(ui.paint.name)+'</h3><button class="icon-btn" style="color:var(--ink)" data-act="closesheet" aria-label="Cerrar">'+I.close+'</button></div>'+
+      '<div class="palette">'+swatches.map(function(c,i){
+        return '<button style="--sample:'+c+'" data-act="sample" data-v="'+c+'" aria-label="'+['Azul','Verde','Ámbar','Naranja','Carmín','Violeta'][i]+'"></button>';
+      }).join('')+'</div>'+
+      '<div id="plane" aria-label="Saturación y brillo"><i></i></div>'+
+      '<input id="hue" aria-label="Tono" type="range" min="0" max="359">'+
+      '<div class="accessible"><input type="range" id="sat" aria-label="Saturación"><input type="range" id="val" aria-label="Brillo"></div>'+
+      '<div class="choice"><span id="preview"></span><button class="btn primary" data-act="apply">Aplicar color</button></div></div></div>';
   }
-  function checkHex(){
-    var field=$('#hex'),valid=/^#[0-9a-f]{6}$/i.test(field.value);
-    $('[data-act="apply"]').disabled=!valid;
-    field.setAttribute('aria-invalid',String(!valid));
-    field.style.borderLeft=valid?'16px solid '+field.value:'';
-    $('#check').textContent=valid?'El marcador ajusta el contraste del texto.':'Usa # y seis dígitos del 0 al 9 o de A a F.';
-    return valid;
+  function loadColor(hex){
+    var rgb=hex.slice(1).match(/../g).map(function(c){return parseInt(c,16)/255;});
+    var r=rgb[0],g=rgb[1],b=rgb[2],v=Math.max(r,g,b),d=v-Math.min(r,g,b);
+    var h=!d?0:v===r?(g-b)/d:v===g?2+(b-r)/d:4+(r-g)/d;
+    ui.hsv=[(h*60+360)%360,v?d/v:0,v];
+    paint();
   }
-  document.addEventListener('input',function(ev){if(ev.target.id==='hex')checkHex();});
+  function paint(){
+    var h=ui.hsv[0],s=ui.hsv[1],v=ui.hsv[2];
+    ui.color='#'+[5,3,1].map(function(n){
+      var k=(n+h/60)%6;
+      return ('0'+Math.round(255*v*(1-s*Math.max(0,Math.min(k,4-k,1)))).toString(16)).slice(-2);
+    }).join('').toUpperCase();
+    $('#plane').style.backgroundColor='hsl('+h+',100%,50%)';
+    $('#plane i').style.left=s*100+'%';
+    $('#plane i').style.top=(1-v)*100+'%';
+    $('#preview').style.background=ui.color;
+    $('#hue').value=Math.round(h)%360;
+    $('#sat').value=s*100;$('#val').value=v*100;
+    document.querySelectorAll('[data-act="sample"]').forEach(function(el){
+      el.setAttribute('aria-pressed',String(el.dataset.v===ui.color));
+    });
+  }
+  function pickAt(ev){
+    var box=ev.target.getBoundingClientRect();
+    ui.hsv[1]=Math.max(0,Math.min(1,(ev.clientX-box.left)/box.width));
+    ui.hsv[2]=1-Math.max(0,Math.min(1,(ev.clientY-box.top)/box.height));
+    paint();
+  }
+  document.addEventListener('pointerdown',function(ev){
+    if(ev.target.id!=='plane')return;
+    ev.target.setPointerCapture(ev.pointerId);pickAt(ev);
+  });
+  document.addEventListener('pointermove',function(ev){
+    if(ev.target.id==='plane' && ev.target.hasPointerCapture(ev.pointerId))pickAt(ev);
+  });
+  document.addEventListener('input',function(ev){
+    var i=['hue','sat','val'].indexOf(ev.target.id);
+    if(i>=0){ui.hsv[i]=+ev.target.value/(i?100:1);paint();}
+  });
 
   function entryHTML() {
     var e = ui.entry, v = e.values[e.team], n = v === '' ? 0 : parseInt(v, 10);
@@ -508,11 +541,10 @@
       case 'color':
         ui.paint=d.id?state.players.find(function(p){return p.id===d.id;}):
           {side:+d.side,name:'Equipo '+(+d.side+1),color:teamColor(+d.side)};
-        renderOverlay();checkHex();break;
-      case 'sample': $('#hex').value=d.v;checkHex();break;
+        renderOverlay();loadColor(ui.paint.color);break;
+      case 'sample': loadColor(d.v);break;
       case 'apply':
-        if(!checkHex())break;
-        var hex=$('#hex').value.toUpperCase();
+        var hex=ui.color;
         if(ui.paint.id)ui.paint.color=hex;
         else {
           var colors=[teamColor(0),teamColor(1)];
