@@ -9,9 +9,28 @@
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
 
+  // La segunda columna es opcional para leer las partidas v1.
+  function pointsFor(r,i) { return r.t === i ? r.p : (r.other || 0); }
+
+  function savePair(state,index,a,b) {
+    var g=state.game;
+    if (!g || (index===null ? g.status==='done' : !g.rounds[index])) return false;
+    if (![a,b].every(function(n){return Number.isInteger(n) && n>=0 && n<=9999;}) || !(a+b)) return false;
+    var r=a ? {t:0,p:a} : {t:1,p:b};
+    if (a && b) r.other=b;
+    if (index===null) g.rounds.push(r);
+    else g.rounds[index]=r;
+    return sync(state);
+  }
+
+  function localDay(ts) {
+    var d=new Date(ts);
+    return [d.getFullYear(),('0'+(d.getMonth()+1)).slice(-2),('0'+d.getDate()).slice(-2)].join('-');
+  }
+
   function totals(rounds) {
     var t = [0, 0];
-    for (var i = 0; i < rounds.length; i++) t[rounds[i].t] += rounds[i].p;
+    for (var i = 0; i < rounds.length; i++) for (var side=0;side<2;side++) t[side]+=pointsFor(rounds[i],side);
     return t;
   }
 
@@ -19,7 +38,7 @@
   function running(rounds) {
     var t = [0, 0], out = [];
     for (var i = 0; i < rounds.length; i++) {
-      t[rounds[i].t] += rounds[i].p;
+      for (var side=0;side<2;side++) t[side]+=pointsFor(rounds[i],side);
       out.push([t[0], t[1]]);
     }
     return out;
@@ -63,7 +82,7 @@
           })
         };
       }),
-      rounds: game.rounds.map(function (r) { return { t: r.t, p: r.p }; }),
+      rounds: game.rounds.map(function (r) { return Object.assign({},r); }),
       scores: t, winner: game.winner,
       startedAt: game.startedAt, finishedAt: game.finishedAt
     };
@@ -152,6 +171,7 @@
   }
 
   var api = {
+    pointsFor: pointsFor, savePair: savePair, localDay: localDay,
     COLORS: COLORS, uid: uid, totals: totals, running: running, teamLabel: teamLabel,
     newGame: newGame, winnerOf: winnerOf, snapshot: snapshot, sync: sync,
     addRound: addRound, editRound: editRound, deleteRound: deleteRound, undo: undo,

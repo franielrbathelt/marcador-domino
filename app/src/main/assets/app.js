@@ -25,7 +25,7 @@
     share: ic('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>'),
     newg: ic('<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>')
   };
-  var LOGO = '<svg viewBox="0 0 48 48" width="34" height="34"><rect x="5" y="3" width="38" height="42" rx="9" fill="#fff"/><path d="M10 24h28" stroke="#153f31" stroke-width="2.5" stroke-linecap="round"/><g fill="#153f31"><circle cx="17" cy="11" r="2.6"/><circle cx="31" cy="17" r="2.6"/><circle cx="24" cy="14" r="2.6"/><circle cx="17" cy="33" r="2.6"/><circle cx="31" cy="33" r="2.6"/><circle cx="17" cy="40" r="2.6" opacity="0"/><circle cx="24" cy="36.5" r="2.6"/></g></svg>';
+  var LOGO = '<img width="34" height="34" alt="" src="marca.svg">';
 
   /* ---------- Estado y persistencia ---------- */
   var state = load();
@@ -101,6 +101,15 @@
 
   function render() {
     var v = ui.view;
+    var colors=state.settings.teamColors||[];
+    ['--a','--b'].forEach(function(key,i){
+      var hex=colors[i] || (i?'#954329':'#146047');
+      // Oscurecer solo la tinta hasta alcanzar contraste sobre blanco.
+      var rgb=hex.slice(1).match(/../g).map(function(x){return parseInt(x,16);});
+      while(rgb.reduce(function(sum,x,j){var v=x/255;return sum+[.2126,.7152,.0722][j]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));},0)>.15)
+        rgb=rgb.map(function(x){return Math.floor(x*.92);});
+      document.documentElement.style.setProperty(key,'rgb('+rgb.join(',')+')');
+    });
     var titles = { game: 'Marcador', history: 'Historial', board: 'Posiciones', settings: 'Ajustes', about: 'Acerca de' };
     var sub = v === 'game' ? 'Meta ' + state.game.target + ' · ' + (state.game.type === 'pairs' ? 'Parejas' : 'Individual') : '';
     var left = (v === 'settings' || v === 'about')
@@ -131,9 +140,9 @@
     var chip = g.status === 'done' ? (g.winner === i ? '<span class="chip-lead">' + I.crown + 'Ganador</span>' : '')
       : (lead ? '<span class="chip-lead">' + I.crown + 'Va ganando</span>' : '');
     return '<div class="half t' + i + '">' +
-      '<div class="name">' + esc(tname(i)) + '</div>' +
+      '<div class="name">' + esc(tname(i)).replace(/ &amp; /g,'<br>') + '</div>' +
       '<div class="badge">' + chip + '</div>' +
-      '<div class="score">' + t[i] + '</div>' +
+      '<div class="score' + (t[i]>=1000?' wide':'') + '">' + t[i] + '</div>' +
       '<div class="left">' + (g.status === 'done' && g.winner === i ? '¡Meta alcanzada!' : 'Faltan ' + left) + '</div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<button class="add-btn" data-act="add" data-t="' + i + '"' + (over ? ' disabled' : '') + '>' + I.plus + 'Anotar</button>' +
@@ -146,13 +155,13 @@
     for (var k = g.rounds.length - 1; k >= 0; k--) {
       var r = g.rounds[k];
       function cell(i) {
-        return r.t === i
-          ? '<div class="cell c' + i + '"><b>+' + r.p + '</b><small>' + run[k][i] + '</small></div>'
+        return DL.pointsFor(r,i)
+          ? '<div class="cell c' + i + '"><b>+' + DL.pointsFor(r,i) + '</b><small>' + run[k][i] + '</small></div>'
           : '<div class="cell none">–</div>';
       }
       rows += '<button class="round" data-act="edit" data-i="' + k + '"><span class="n">' + (k + 1) + '</span>' + cell(0) + cell(1) + '</button>';
     }
-    if (!rows) rows = '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Aún no hay rondas.<br>Toca <b>Anotar</b> en el equipo que ganó la mano.</div>';
+    if (!rows) rows = '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Aún no hay rondas.<br>Toca <b>Anotar</b> para sumar puntos a uno o ambos equipos.</div>';
     return '<div class="tile">' + half(0, g, t, done) + half(1, g, t, done) + '</div>' +
       '<div class="rwrap">' +
       '<div class="rounds-head"><h2>Rondas · ' + g.rounds.length + '</h2><button class="undo" data-act="undo"' + (g.rounds.length ? '' : ' disabled') + '>' + I.undo + 'Deshacer</button></div>' +
@@ -162,11 +171,22 @@
   }
 
   /* ---------- Historial ---------- */
+  function matchesDay(h){
+    var day=ui.period==='today'?DL.localDay(Date.now()):ui.period;
+    return day==='all'||DL.localDay(h.finishedAt||h.startedAt)===day;
+  }
+  function filtered(){return state.history.filter(matchesDay);
+  }
+  function filters(){
+    var custom=ui.period!=='today'&&ui.period!=='all';
+    return '<div class="period">'+['today','all','date'].map(function(k,i){
+      return '<button data-act="period" data-v="'+k+'" aria-pressed="'+(ui.period===k||(i===2&&custom))+'">'+['Hoy','Todo','Fecha'][i]+'</button>';
+    }).join('')+'</div>'+(custom?'<input aria-label="Fecha de partida" id="day" type="date" value="'+ui.period+'">':'');
+  }
   function historyView() {
-    if (!state.history.length) {
-      return '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Las partidas terminadas aparecerán aquí.</div>';
-    }
-    return state.history.map(function (h, idx) {
+    if (!filtered().length) return filters()+'<div class="empty">Sin partidas en este período.</div>';
+    return filters()+state.history.map(function (h,idx) {
+      if(!matchesDay(h))return '';
       return '<button class="hcard" data-act="detail" data-i="' + idx + '">' +
         '<div class="meta"><span>' + fmtDate(h.finishedAt || h.startedAt) + '</span><span>Meta ' + h.target + ' · ' + h.rounds.length + ' rondas</span></div>' +
         h.teams.map(function (tm, i) {
@@ -177,9 +197,11 @@
 
   /* ---------- Posiciones ---------- */
   function boardView() {
-    var lb = DL.leaderboard(state.history, state.players);
-    if (!lb.length) return '<div class="empty">Agrega jugadores en Ajustes.</div>';
-    return '<div class="th"><span>Jugador</span><span>G</span><span>P</span></div><div class="list">' +
+    var games=filtered();
+    if(!games.length)return filters()+'<div class="empty">Sin partidas en este período.</div>';
+    var lb = DL.leaderboard(games, state.players).filter(function(p){return p.wins+p.losses>0;});
+    if (!lb.length) return filters()+'<div class="empty">Agrega jugadores en Ajustes.</div>';
+    return filters()+'<div class="th"><span>Jugador</span><span>G</span><span>P</span></div><div class="list">' +
       lb.map(function (p, i) {
         var total = p.wins + p.losses, pct = total ? Math.round(p.wins / total * 100) : 0;
         return '<div class="row"><span class="rank">' + (i + 1) + '</span><span class="dot" style="background:' + p.color + '"></span>' +
@@ -190,7 +212,7 @@
   }
 
   /* ---------- Ajustes ---------- */
-  function sw(on, act) { return '<button class="switch ' + (on ? 'on' : '') + '" data-act="' + act + '" aria-pressed="' + on + '"></button>'; }
+  function sw(on, act) { return '<button aria-label="' + ({toggoat:'Berreo al ganar contra cero',togsound:'Efectos de sonido',togvibe:'Vibración'})[act] + '" class="switch ' + (on ? 'on' : '') + '" data-act="' + act + '" aria-pressed="' + on + '"></button>'; }
   function settingsView() {
     var s = state.settings;
     return '<div class="sec">Jugadores</div><div class="list">' +
@@ -200,10 +222,14 @@
           '<button class="del" data-act="delplayer" data-id="' + p.id + '" aria-label="Eliminar">' + I.trash + '</button></div>';
       }).join('') +
       '<button class="row" data-act="addplayer"><span class="dot" style="background:var(--felt);display:grid;place-items:center;color:#fff"><span style="width:14px;height:14px;display:block">' + I.plus + '</span></span><span class="title">Agregar jugador</span></button></div>' +
+      '<div class="sec">Colores del marcador</div><div class="list">'+[0,1].map(function(i){
+        return '<button class="row" data-act="color" data-side="'+i+'"><span class="dot" style="background:'+teamColor(i)+'"></span>Equipo '+(i+1)+'</button>';
+      }).join('')+'</div>'+
       '<div class="sec">Juego por defecto</div><div class="list"><div class="row" style="display:block;padding:12px 14px"><div class="seg"><button data-act="deftype" data-v="pairs" class="' + (s.type === 'pairs' ? 'on' : '') + '">Parejas (2 vs 2)</button><button data-act="deftype" data-v="solo" class="' + (s.type === 'solo' ? 'on' : '') + '">Individual</button></div>' +
       '<div class="chips" style="margin:12px 0 0">' + TARGETS.map(function (n) { return '<button data-act="deftarget" data-v="' + n + '" class="' + (s.target === n ? 'on' : '') + '">' + n + '</button>'; }).join('') + '</div></div></div>' +
       '<div class="sec">Sonido</div><div class="list">' +
       '<div class="row"><div class="grow title">Efectos de sonido</div>' + sw(s.sound, 'togsound') + '</div>' +
+      '<div class="row"><div class="grow title">Berreo al ganar contra cero</div>' + sw(s.goat!==false,'toggoat') + '</div>' +
       '<div class="row"><div class="grow title">Vibración</div>' + sw(s.vibrate, 'togvibe') + '</div></div>' +
       '<div class="sec">Datos</div><div class="list">' +
       '<button class="row" data-act="clearhist"><div class="grow"><div class="title" style="color:var(--danger)">Borrar historial</div><div class="hint">Elimina partidas guardadas y reinicia posiciones</div></div></button>' +
@@ -212,13 +238,14 @@
 
   function aboutView() {
     return '<div class="about"><div class="logo" style="background:var(--felt);border-radius:24px;padding:16px;display:grid;place-items:center">' + LOGO.replace('width="34" height="34"', 'width="52" height="52"') + '</div>' +
-      '<h2>Marcador de Dominó</h2>Anota rondas, lleva el historial y las posiciones de tus partidas. Funciona sin Internet y guarda todo en este dispositivo.<br><br>Versión 1.0</div>';
+      '<h2>Marcador de Dominó</h2>Anota rondas, lleva el historial y las posiciones de tus partidas. Funciona sin Internet y guarda todo en este dispositivo.<br><br>Creada por <strong>Franiel Bathel</strong><br>Versión 1.1</div>';
   }
 
   /* ---------- Hojas y diálogos ---------- */
   function renderOverlay() {
     var h = '';
-    if (ui.confirm) h = confirmHTML();
+    if (ui.paint) h=palette();
+    else if (ui.confirm) h = confirmHTML();
     else if (ui.win && state.game.status === 'done') h = winHTML();
     else if (ui.entry) h = entryHTML();
     else if (ui.setup) h = setupHTML();
@@ -226,10 +253,30 @@
     overlay.innerHTML = h;
   }
 
+  function teamColor(i){
+    return (state.settings.teamColors||[])[i] || (i?'#954329':'#146047');
+  }
+  function palette(){
+    return '<div class="scrim" data-act="scrim"><div class="sheet"><div class="head"><h3>Color · '+esc(ui.paint.name)+'</h3><button class="icon-btn" style="color:var(--ink)" data-act="closesheet" aria-label="Cerrar">'+I.close+'</button></div>'+
+      '<div class="palette">'+DL.COLORS.map(function(c){
+        return '<button style="background:'+c+'" data-act="sample" data-v="'+c+'" aria-label="'+c+'"></button>';
+      }).join('')+'</div><label class="field">Color HEX (#RRGGBB)<input id="hex" spellcheck="false" autocomplete="off" value="'+ui.paint.color+'"></label>'+
+      '<p id="check" role="status">El marcador ajusta el contraste del texto.</p><button class="btn primary full" data-act="apply">Aplicar</button></div></div>';
+  }
+  function checkHex(){
+    var field=$('#hex'),valid=/^#[0-9a-f]{6}$/i.test(field.value);
+    $('[data-act="apply"]').disabled=!valid;
+    field.setAttribute('aria-invalid',String(!valid));
+    field.style.borderLeft=valid?'16px solid '+field.value:'';
+    $('#check').textContent=valid?'El marcador ajusta el contraste del texto.':'Usa # y seis dígitos del 0 al 9 o de A a F.';
+    return valid;
+  }
+  document.addEventListener('input',function(ev){if(ev.target.id==='hex')checkHex();});
+
   function entryHTML() {
-    var e = ui.entry, v = e.value, n = v === '' ? 0 : parseInt(v, 10);
+    var e = ui.entry, v = e.values[e.team], n = v === '' ? 0 : parseInt(v, 10);
     var editing = e.index !== null;
-    return '<div class="scrim" data-act="scrim"><div class="sheet">' +
+    return '<div class="scrim" data-act="scrim"><div class="sheet entry">' +
       '<div class="head"><h3>' + (editing ? 'Editar ronda ' + (e.index + 1) : 'Anotar puntos') + '</h3><button class="icon-btn" style="color:var(--ink)" data-act="closesheet" aria-label="Cerrar">' + I.close + '</button></div>' +
       '<div class="seg t">' + [0, 1].map(function (i) { return '<button class="s' + i + ' ' + (e.team === i ? 'on' : '') + '" data-act="eteam" data-t="' + i + '">' + esc(tname(i)) + '</button>'; }).join('') + '</div>' +
       '<div class="display s' + e.team + (n ? '' : ' zero') + '">' + (n ? n : '0') + '</div>' +
@@ -289,7 +336,7 @@
     if (!h) return '';
     var run = DL.running(h.rounds), rows = '';
     h.rounds.forEach(function (r, k) {
-      function c(i) { return r.t === i ? '<div class="cell c' + i + '"><b>+' + r.p + '</b><small>' + run[k][i] + '</small></div>' : '<div class="cell none">–</div>'; }
+      function c(i) { return DL.pointsFor(r,i) ? '<div class="cell c' + i + '"><b>+' + DL.pointsFor(r,i) + '</b><small>' + run[k][i] + '</small></div>' : '<div class="cell none">–</div>'; }
       rows += '<div class="round"><span class="n">' + (k + 1) + '</span>' + c(0) + c(1) + '</div>';
     });
     return '<div class="scrim"><div class="sheet">' +
@@ -305,14 +352,46 @@
   /* ---------- Acciones ---------- */
   function openEntry(team, index) {
     var g = state.game;
-    if (index === null || index === undefined) { ui.entry = { team: team, value: '', index: null }; }
-    else { ui.entry = { team: g.rounds[index].t, value: String(g.rounds[index].p), index: index }; }
-    render();
+    var r=index===null ? null : g.rounds[index];
+    ui.entry={team:r?r.t:team,index:index,values:[0,1].map(function(i){
+      return String((r && DL.pointsFor(r,i)) || '');
+    })};
+    renderOverlay();
+    updateEntry();
+  }
+
+  function updateEntry(){
+    var e=ui.entry, n=+e.values[e.team];
+    var display=$('.display',overlay);
+    display.textContent=n;
+    display.className='display s'+e.team+(n?'':' zero');
+    [0,1].forEach(function(i){
+      var button=$('[data-act="eteam"][data-t="'+i+'"]',overlay);
+      button.classList.toggle('on',e.team===i);
+      button.setAttribute('aria-pressed',String(e.team===i));
+      button.innerHTML='<span>'+esc(tname(i))+'</span><b>'+(+e.values[i])+'</b>';
+      button.title=tname(i);
+    });
+    var ok=$('[data-act="commit"]',overlay);
+    ok.disabled=!e.values.some(Number);
+    ok.className='btn s'+e.team;
+    ok.textContent=(e.index===null?'Anotar ':'Guardar ')+(+e.values[0])+' / '+(+e.values[1]);
+  }
+
+  function celebrate(){
+    var g=state.game;
+    function normal(){tone([523,659,784,1047]);}
+    if(!state.settings.sound)return;
+    if(state.settings.goat===false || DL.totals(g.rounds)[1-g.winner]!==0)return normal();
+    try {
+      var playback=new Audio('chivo.wav').play();
+      if(playback)playback.catch(normal);
+    } catch(err){normal();}
   }
 
   function finishChange(justFinished) {
     save();
-    if (justFinished) { ui.win = true; tone([523, 659, 784, 1047]); buzz([60, 40, 120]); }
+    if (justFinished) { ui.win = true; celebrate(); buzz([60, 40, 120]); }
     render();
   }
 
@@ -373,25 +452,36 @@
     var el = ev.target.closest('[data-act]');
     if (!el) return;
     var act = el.getAttribute('data-act'), d = el.dataset;
-    if (act === 'scrim') { if (ev.target === el) { ui.entry = null; ui.setup = null; ui.detail = null; render(); } return; }
+    if (act === 'scrim') { if (ev.target === el) { ui.paint=null; ui.entry = null; ui.setup = null; ui.detail = null; render(); } return; }
     var e = ui.entry;
     switch (act) {
-      case 'nav': ui.view = d.v; render(); break;
+      case 'period': ui.period=d.v==='date'?DL.localDay(Date.now()):d.v; render(); break;
+      case 'toggoat': state.settings.goat=state.settings.goat===false; save();render();break;
+      case 'nav': ui.period='today'; ui.view = d.v; render(); break;
       case 'settings': ui.view = 'settings'; render(); break;
       case 'about': ui.view = 'about'; render(); break;
       case 'back': ui.view = ui.view === 'about' ? 'settings' : 'game'; render(); break;
       case 'add': openEntry(parseInt(d.t, 10), null); break;
       case 'edit': openEntry(0, parseInt(d.i, 10)); break;
-      case 'closesheet': ui.entry = null; ui.setup = null; ui.detail = null; render(); break;
-      case 'eteam': e.team = parseInt(d.t, 10); render(); break;
-      case 'key': if (e.value.length < 4) { e.value = e.value === '0' ? d.v : e.value + d.v; } if (e.value === '0') e.value = ''; render(); break;
-      case 'chip': e.value = String(Math.min(9999, (e.value === '' ? 0 : parseInt(e.value, 10)) + parseInt(d.v, 10))); render(); break;
-      case 'bksp': e.value = e.value.slice(0, -1); render(); break;
-      case 'clear': e.value = ''; render(); break;
+      case 'closesheet': ui.paint=null; ui.entry = null; ui.setup = null; ui.detail = null; render(); break;
+      case 'eteam': e.team=+d.t; updateEntry(); break;
+      case 'key': case 'chip': case 'clear': case 'bksp': {
+        var value=e.values[e.team];
+        if(act==='key' && value.length<4) value=String(+(value+d.v)||'');
+        if(act==='chip') value=String(Math.min(9999,+value + +d.v));
+        if(act==='clear') value='';
+        if(act==='bksp') value=value.slice(0,-1);
+        e.values[e.team]=value;
+        updateEntry();
+        break;
+      }
       case 'commit': {
-        var n = parseInt(e.value, 10);
-        if (!(n > 0)) break;
-        var fin = e.index === null ? DL.addRound(state, e.team, n) : DL.editRound(state, e.index, e.team, n);
+        if(!e || !e.values.some(Number)) break;
+        var prior=DL.totals(state.game.rounds.filter(function(r,k){return k!==e.index;}));
+        if(prior[0]+Number(e.values[0])>=state.game.target && prior[0]+Number(e.values[0])===prior[1]+Number(e.values[1])){
+          toast('Empate en la meta. Revisa ambos puntajes.');break;
+        }
+        var fin=DL.savePair(state,e.index,+e.values[0],+e.values[1]);
         ui.entry = null;
         if (!fin) { tone([660]); buzz(25); }
         finishChange(fin);
@@ -415,7 +505,21 @@
       case 'okconfirm': var fn = ui.confirm.fn; ui.confirm = null; fn(); render(); break;
       case 'cancelconfirm': ui.confirm = null; render(); break;
       /* Ajustes */
-      case 'color': var p = state.players.filter(function (x) { return x.id === d.id; })[0]; p.color = DL.COLORS[(DL.COLORS.indexOf(p.color) + 1) % DL.COLORS.length]; save(); render(); break;
+      case 'color':
+        ui.paint=d.id?state.players.find(function(p){return p.id===d.id;}):
+          {side:+d.side,name:'Equipo '+(+d.side+1),color:teamColor(+d.side)};
+        renderOverlay();checkHex();break;
+      case 'sample': $('#hex').value=d.v;checkHex();break;
+      case 'apply':
+        if(!checkHex())break;
+        var hex=$('#hex').value.toUpperCase();
+        if(ui.paint.id)ui.paint.color=hex;
+        else {
+          var colors=[teamColor(0),teamColor(1)];
+          colors[ui.paint.side]=hex;
+          state.settings.teamColors=colors;
+        }
+        ui.paint=null;save();render();break;
       case 'addplayer': state.players.push({ id: DL.uid(), name: 'Jugador ' + (state.players.length + 1), color: DL.COLORS[state.players.length % DL.COLORS.length] }); save(); render(); break;
       case 'delplayer':
         if (state.players.length <= 2) { toast('Se necesitan al menos 2 jugadores'); break; }
@@ -441,6 +545,7 @@
 
   document.addEventListener('change', function (ev) {
     var el = ev.target;
+    if(el.id==='day'){if(el.value)ui.period=el.value;render();return;}
     if (el.hasAttribute && el.hasAttribute('data-name')) {
       var p = state.players.filter(function (x) { return x.id === el.getAttribute('data-name'); })[0];
       var v = el.value.trim();
@@ -452,7 +557,7 @@
   window.handleBack = function () {
     if (ui.confirm) { ui.confirm = null; render(); return true; }
     if (ui.win) { ui.win = false; render(); return true; }
-    if (ui.entry || ui.setup || ui.detail !== null) { ui.entry = null; ui.setup = null; ui.detail = null; render(); return true; }
+    if (ui.paint || ui.entry || ui.setup || ui.detail !== null) { ui.paint=null; ui.entry = null; ui.setup = null; ui.detail = null; render(); return true; }
     if (ui.view === 'about') { ui.view = 'settings'; render(); return true; }
     if (ui.view !== 'game') { ui.view = 'game'; render(); return true; }
     return false;
