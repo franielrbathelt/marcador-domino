@@ -99,13 +99,24 @@
   var root = $('#app');
   var overlay = $('#overlay');
 
+  var systemTheme=window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme(){
+    var mode=state.settings.theme || 'system';
+    var night=window.Android && window.Android.isNight ? window.Android.isNight() : systemTheme.matches;
+    var dark=mode==='dark'||(mode==='system' && night);
+    document.documentElement.dataset.theme=dark?'dark':'light';
+    if(window.Android && window.Android.setNightBars)window.Android.setNightBars(dark);
+  }
+  systemTheme.addListener(applyTheme);
+  window.refreshTheme=applyTheme;
   function render() {
+    applyTheme();
     var v = ui.view;
     var colors=state.settings.teamColors||[];
     ['--a','--b'].forEach(function(key,i){
-      var hex=colors[i] || (i?'#B64127':'#1756AE');
+      var hex=colors[i] || (i?'#954329':'#146047');
+      document.documentElement.style.setProperty(key+'-tint','color-mix(in srgb, '+hex+' 45%, white)');
       // Oscurecer solo la tinta hasta alcanzar contraste sobre blanco.
-      document.documentElement.style.setProperty(key+'-raw',hex);
       var rgb=hex.slice(1).match(/../g).map(function(x){return parseInt(x,16);});
       while(rgb.reduce(function(sum,x,j){var v=x/255;return sum+[.2126,.7152,.0722][j]*(v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4));},0)>.15)
         rgb=rgb.map(function(x){return Math.floor(x*.92);});
@@ -138,13 +149,16 @@
     var left = Math.max(0, g.target - t[i]);
     var pct = Math.min(100, Math.round(t[i] / g.target * 100));
     var lead = t[i] > t[1 - i];
-    var label=over && g.winner===i?'Ganador':lead?'Líder · +'+(t[i]-t[1-i]):'Equipo '+(i+1);
-    return '<div class="side side'+i+'">'+
-      '<div class="identity"><small>'+label+'</small><strong>'+esc(tname(i)).replace(/ &amp; /g,'<br>')+'</strong>'+
-      '<span>'+(left?'Faltan '+left:'Meta alcanzada')+'</span></div>'+
-      '<b class="digits '+(t[i]>=1000?'long':'')+'">'+t[i]+'</b>'+
-      '<button class="add-btn" data-act="add" aria-label="Anotar para '+esc(tname(i))+'" data-t="'+i+'"'+(over?' disabled':'')+'>'+I.plus+'</button>'+
-      '<div class="track"><i style="width:'+pct+'%"></i></div></div>';
+    var chip = g.status === 'done' ? (g.winner === i ? '<span class="chip-lead">' + I.crown + 'Ganador</span>' : '')
+      : (lead ? '<span class="chip-lead">' + I.crown + 'Va ganando</span>' : '');
+    return '<div class="half t' + i + '">' +
+      '<div class="name">' + esc(tname(i)).replace(/ &amp; /g,'<br>') + '</div>' +
+      '<div class="badge">' + chip + '</div>' +
+      '<div class="score' + (t[i]>=1000?' wide':'') + '">' + t[i] + '</div>' +
+      '<div class="left">' + (g.status === 'done' && g.winner === i ? '¡Meta alcanzada!' : 'Faltan ' + left) + '</div>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<button class="add-btn" data-act="add" data-t="' + i + '"' + (over ? ' disabled' : '') + '>' + I.plus + 'Anotar</button>' +
+      '</div>';
   }
 
   function gameView() {
@@ -159,8 +173,8 @@
       }
       rows += '<button class="round" data-act="edit" data-i="' + k + '"><span class="n">' + (k + 1) + '</span>' + cell(0) + cell(1) + '</button>';
     }
-    if (!rows) rows = '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Primera mano<br>Toca <b>+</b> junto al equipo para anotar.</div>';
-    return '<div class="scores">' + half(0, g, t, done) + half(1, g, t, done) + '</div>' +
+    if (!rows) rows = '<div class="empty"><div class="dots"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><br>Aún no hay rondas.<br>Toca <b>Anotar</b> para sumar puntos a uno o ambos equipos.</div>';
+    return '<div class="tile">' + half(0, g, t, done) + half(1, g, t, done) + '</div>' +
       '<div class="rwrap">' +
       '<div class="rounds-head"><h2>Rondas · ' + g.rounds.length + '</h2><button class="undo" data-act="undo"' + (g.rounds.length ? '' : ' disabled') + '>' + I.undo + 'Deshacer</button></div>' +
       '<div class="rounds">' + rows + '</div>' +
@@ -211,9 +225,15 @@
 
   /* ---------- Ajustes ---------- */
   function sw(on, act) { return '<button aria-label="' + ({toggoat:'Berreo al ganar contra cero',togsound:'Efectos de sonido',togvibe:'Vibración'})[act] + '" class="switch ' + (on ? 'on' : '') + '" data-act="' + act + '" aria-pressed="' + on + '"></button>'; }
+  function appearance(){
+    var mode=state.settings.theme||'system';
+    return '<div class="sec">Apariencia</div><div class="seg themes">'+['system','light','dark'].map(function(value,i){
+      return '<button data-act="theme" data-v="'+value+'" aria-pressed="'+(mode===value)+'" class="'+(mode===value?'on':'')+'">'+['Sistema','Claro','Oscuro'][i]+'</button>';
+    }).join('')+'</div>';
+  }
   function settingsView() {
     var s = state.settings;
-    return '<div class="sec">Jugadores</div><div class="list">' +
+    return appearance()+'<div class="sec">Jugadores</div><div class="list">' +
       state.players.map(function (p) {
         return '<div class="row"><button class="dot" style="background:' + p.color + '" data-act="color" data-id="' + p.id + '" aria-label="Cambiar color"></button>' +
           '<input class="pname" value="' + esc(p.name) + '" maxlength="20" data-name="' + p.id + '" aria-label="Nombre">' +
@@ -252,7 +272,7 @@
   }
 
   function teamColor(i){
-    return (state.settings.teamColors||[])[i] || (i?'#B64127':'#1756AE');
+    return (state.settings.teamColors||[])[i] || (i?'#954329':'#146047');
   }
   var swatches=['#1756AE','#008466','#E3A12C','#DE5529','#C42D56','#5842A2'];
   function palette(){
@@ -489,6 +509,7 @@
     var e = ui.entry;
     switch (act) {
       case 'period': ui.period=d.v==='date'?DL.localDay(Date.now()):d.v; render(); break;
+      case 'theme': state.settings.theme=d.v;save();render();break;
       case 'toggoat': state.settings.goat=state.settings.goat===false; save();render();break;
       case 'nav': ui.period='today'; ui.view = d.v; render(); break;
       case 'settings': ui.view = 'settings'; render(); break;
